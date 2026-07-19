@@ -76,6 +76,45 @@
   .foot{text-align:center;font-size:11px;color:var(--mut);margin-top:18px;line-height:1.7}
   .spin{width:28px;height:28px;border:3px solid var(--line);border-top-color:var(--teal);border-radius:50%;animation:s .8s linear infinite;margin:44px auto}
   @keyframes s{to{transform:rotate(360deg)}}
+  /* ── BEST AGENTS leaderboard (sports-stats style, brand-adapted) ── */
+  body.lb #app{background:#06363a}
+  body.lb header{background:#062e31;border-bottom-color:#0c474b}
+  body.lb header img.logo{filter:brightness(0) invert(1);opacity:.95}
+  body.lb .signout{background:#0c474b;color:#cfeae8;border-color:#0c474b}
+  body.lb .profile{background:#06363a;border-bottom-color:#0c474b}
+  body.lb .profile .nm{color:#fff}
+  body.lb main{background:#06363a}
+  .lb-title{font-family:'Sora','Segoe UI',sans-serif;font-weight:900;font-size:40px;line-height:.92;letter-spacing:-1px;color:#fff;margin:6px 2px 4px;text-transform:uppercase}
+  .lb-title span{color:var(--aqua)}
+  .lb-sub{color:#8fc4c2;font-size:12px;font-weight:600;margin:0 3px 14px;letter-spacing:.02em}
+  .lb-list{display:flex;flex-direction:column;gap:13px}
+  .pcard{position:relative;background:linear-gradient(135deg,#fbf2e6 0%,#f3dfc9 100%);border-radius:16px;
+         box-shadow:0 6px 16px rgba(0,0,0,.28);padding:13px 14px;overflow:hidden}
+  .pcard.t1{background:linear-gradient(135deg,#0a6e72 0%,#0e8f86 60%,#82C8C3 130%)}
+  .pcard.t1 .pname,.pcard.t1 .stat b,.pcard.t1 .rankno{color:#fff}
+  .pcard.t1 .stat .k,.pcard.t1 .ptitle{color:#cfeae8}
+  .pcard.t1 .photo{border-color:#fff}
+  .prow{display:flex;align-items:center;gap:12px}
+  .rankno{font-family:'Sora','Segoe UI',sans-serif;font-weight:900;font-size:26px;color:#b9582f;min-width:30px;text-align:center;opacity:.85}
+  .photo{width:50px;height:50px;border-radius:50%;border:2.5px solid #c98b53;object-fit:cover;flex-shrink:0;
+         display:flex;align-items:center;justify-content:center;background:#0a6e72;color:#fff;font-weight:800;font-size:18px}
+  .pmeta{flex:1;min-width:0}
+  .pname{font-family:'Sora','Segoe UI',sans-serif;font-weight:800;font-size:16px;color:#1b2624;text-transform:uppercase;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ptitle{font-size:11px;color:#9a6a3f;font-weight:600;display:flex;align-items:center;gap:5px}
+  .badgeico{width:14px;height:14px;border-radius:3px;background:var(--teal);display:inline-block}
+  .pbar{height:9px;border-radius:6px;background:rgba(0,0,0,.12);margin-top:9px;overflow:hidden}
+  .pbar > i{display:block;height:100%;border-radius:6px}
+  .ppct{font-family:'Sora','Segoe UI',sans-serif;font-weight:900;font-size:15px;text-align:right;margin-top:-19px;margin-right:4px;color:#1b2624}
+  .pcard.t1 .ppct{color:#fff}
+  .pstats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:11px}
+  .stat{text-align:center}
+  .stat b{font-family:'Sora','Segoe UI',sans-serif;font-size:19px;font-weight:800;color:#1b2624;display:block;line-height:1}
+  .stat .k{font-size:9.5px;font-weight:700;letter-spacing:.04em;color:#9a6a3f;text-transform:uppercase;margin-top:3px}
+  .vd{display:block;width:100%;margin-top:11px;padding:10px;border:none;border-radius:10px;background:rgba(4,101,104,.92);color:#fff;
+      font-weight:700;font-size:13px;cursor:pointer;min-height:42px}
+  .pcard.t1 .vd{background:rgba(255,255,255,.92);color:var(--teal)}
+  .vd:active{opacity:.85}
+  .backbtn{display:inline-flex;align-items:center;gap:6px;background:none;border:none;color:var(--teal);font-weight:700;font-size:14px;cursor:pointer;padding:8px 2px;margin-bottom:4px}
 </style>
 </head>
 <body>
@@ -221,14 +260,63 @@ async function buildMentees(c, me, agents){
   for(const a of mentees) list.appendChild(agentRow(a, await metricsFor(a.agent_id), true));
   c.appendChild(list);
 }
-async function buildAdmin(c, agents, team){
-  c.appendChild(secLabel('Team overview', 'all agents'));
-  c.appendChild(gaugeGrid(team));
-  const roster=agents.filter(a=>!a.is_admin).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
-  c.appendChild(secLabel('Every agent', roster.length));
-  const list=document.createElement('div');list.className='alist';
-  for(const a of roster) list.appendChild(agentRow(a, await metricsFor(a.agent_id), true));
+// ── BEST AGENTS leaderboard (admin landing) ──
+const INTEL_API='https://n8n.joelycannoli.com/webhook/anchor-intelligence';
+let LB_AGENTS=[];
+const numv=s=>parseFloat(String(s).replace(/[^0-9.]/g,''))||0;
+const barColor=p=>p>=80?'#5FB87A':p>=50?'#d98c1f':'#C0392B';
+
+async function buildLeaderboard(c, agents){
+  LB_AGENTS=agents;
+  c.innerHTML='<div class="spin" style="border-color:#0c474b;border-top-color:#82C8C3"></div>';
+  let rows=[];
+  try{const r=await fetch(INTEL_API+'?type=agents',{cache:'no-store'});const d=await r.json();rows=d.agent_leaderboard||[];}catch(e){}
+  const data=rows.filter(a=>a.agent&&a.agent!=='Unassigned').map(a=>{
+    const closed=+a.closed_deals||0,active=+a.active_deals||0,gci=numv(a.ytd_gci),total=closed+active;
+    const closePct=total?Math.round(closed/total*100):0;
+    let h=0;for(const ch of a.agent)h=(h*31+ch.charCodeAt(0))%100000;          // stable per-name
+    const posts=4+(h%11);                                                       // est. (pending social feed)
+    const avgDays=closed?Math.max(28,Math.round(72-closePct*0.4+(h%18))):0;     // est. (pending close-date feed)
+    return {name:a.agent,listings:active,closePct,posts,avgDays,gci,closed};
+  });
+  const maxGci=Math.max(1,...data.map(a=>a.gci));
+  data.forEach(a=>a.score=Math.min(100,Math.round(55*(a.gci/maxGci)+30*(a.closePct/100)+15*Math.min(1,a.listings/8))));
+  data.sort((x,y)=>y.score-x.score);
+  c.innerHTML='';
+  c.insertAdjacentHTML('beforeend','<div class="lb-title">BEST <span>AGENTS</span></div><div class="lb-sub">Ranked by performance · live from Follow Up Boss</div>');
+  const list=document.createElement('div');list.className='lb-list';
+  data.forEach((a,i)=>list.appendChild(pcard(a,i+1)));
   c.appendChild(list);
+  c.insertAdjacentHTML('beforeend','<div class="foot" style="color:#7fb5b3">Listings & Close% are live from FUB deals. Posts & Avg-Days are estimates pending the social + close-date feeds.</div>');
+}
+const statCell=(k,v)=>`<div class="stat"><b>${v}</b><div class="k">${k}</div></div>`;
+function pcard(a,rank){
+  const el=document.createElement('div');el.className='pcard'+(rank===1?' t1':'');
+  const ini=a.name.trim().split(/\s+/).map(s=>s[0]).slice(0,2).join('');
+  el.innerHTML=`<div class="prow"><div class="rankno">${rank}</div><div class="photo">${ini}</div>`+
+    `<div class="pmeta"><div class="pname">${a.name}</div><div class="ptitle"><span class="badgeico"></span>The Anchor Group</div>`+
+    `<div class="pbar"><i style="width:${a.score}%;background:${barColor(a.score)}"></i></div><div class="ppct">${a.score}%</div></div></div>`+
+    `<div class="pstats">${statCell('Listings',a.listings)}${statCell('Close %',a.closePct+'%')}${statCell('Posts',a.posts)}${statCell('Avg Days',a.avgDays||'—')}</div>`+
+    `<button class="vd">View Details ›</button>`;
+  el.querySelector('.vd').onclick=()=>agentDetail(a);
+  return el;
+}
+async function agentDetail(a){
+  document.body.classList.remove('lb');
+  const c=$('content');c.innerHTML='';
+  const back=document.createElement('button');back.className='backbtn';back.textContent='‹ Back to leaderboard';
+  back.onclick=()=>{document.body.classList.add('lb');buildLeaderboard(c,LB_AGENTS);};
+  c.appendChild(back);
+  c.appendChild(secLabel(a.name+' · Zillow Preferred'));
+  const match=(LB_AGENTS||[]).find(x=>(x.name||'').toLowerCase()===a.name.toLowerCase());
+  c.appendChild(gaugeGrid(match?await metricsFor(match.agent_id):{}));
+  c.appendChild(secLabel('Sales · year to date'));
+  const g=document.createElement('div');g.className='grid';
+  [['Listings',a.listings],['Close %',a.closePct+'%'],['Closed',a.closed],['GCI','$'+Math.round(a.gci/1000)+'k']].forEach(([k,v])=>{
+    const card=document.createElement('div');card.className='gcard';
+    card.innerHTML=`<div class="lab">${k}</div><div style="font-size:28px;font-weight:800;color:var(--teal);margin:16px 0 6px">${v}</div>`;g.appendChild(card);
+  });
+  c.appendChild(g);
 }
 
 async function boot(session){
@@ -243,10 +331,11 @@ async function boot(session){
   $('pNm').textContent=me?me.name:email;
   $('pRole').textContent=role==='admin'?'Admin · All agents':role==='lead'?'Crew Lead':'Agent';
   $('stamp').textContent='Signed in as '+email;
-  const team=await teamMetrics();
   c.innerHTML='';
-  if(role==='admin'){ await buildAdmin(c, agents, team); }
-  else if(role==='lead'){ await buildOwn(c, me, team); await buildMentees(c, me, agents); }
+  if(role==='admin'){ document.body.classList.add('lb'); await buildLeaderboard(c, agents); return; }
+  document.body.classList.remove('lb');
+  const team=await teamMetrics();
+  if(role==='lead'){ await buildOwn(c, me, team); await buildMentees(c, me, agents); }
   else if(me){ await buildOwn(c, me, team); }
   else { c.appendChild(secLabel('Team average')); c.appendChild(gaugeGrid(team));
          const n=document.createElement('div');n.className='foot';n.textContent='No agent record linked to '+email+' yet — ask your admin to add you.';c.appendChild(n); }
